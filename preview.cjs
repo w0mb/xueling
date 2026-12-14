@@ -2,7 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
-const root = path.join(__dirname, 'build', 'web');
+const root = path.join(__dirname, 'mobile-service', 'build', 'web');
 const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.wasm':'application/wasm','.json':'application/json','.png':'image/png'};
 const url = 'http://127.0.0.1:18743';
 const server = http.createServer((req,res) => {
