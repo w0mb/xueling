@@ -30,7 +30,7 @@ jobs:
         run: |
           Set-Location "$env:XUELING_ROOT\ci\src"
           & .\ci\build.ps1
-          Copy-Item mobile-service/build/app/outputs/flutter-apk/app-debug.apk "$env:GITHUB_WORKSPACE\xueling.apk"
+          Copy-Item "$env:XUELING_ROOT\ci\src\mobile-service\build\app\outputs\flutter-apk\app-debug.apk" "$env:GITHUB_WORKSPACE\xueling.apk"
       - name: Save APK
         uses: https://github.com/actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
