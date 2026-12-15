@@ -1,0 +1,1 @@
+"""Xueling lodging service."""

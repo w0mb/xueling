@@ -1,0 +1,25 @@
+{
+  "realm": "xueling",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "accessTokenLifespan": 300,
+  "clients": [{
+    "clientId": "mobile-app",
+    "publicClient": true,
+    "standardFlowEnabled": true,
+    "directAccessGrantsEnabled": false,
+    "redirectUris": ["com.xueling.app:/oauth/callback", "http://127.0.0.1:18733/callback"],
+    "attributes": {"pkce.code.challenge.method": "S256"},
+    "protocolMappers": [{
+      "name": "xueling-api",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "config": {
+        "included.custom.audience": "xueling-api",
+        "access.token.claim": "true",
+        "id.token.claim": "false"
+      }
+    }]
+  }]
+}

@@ -1,0 +1,7 @@
+**
+!shared/**
+!profile-service/src/**
+!profile-service/requirements.txt
+!profile-service/alembic.ini
+!profile-service/alembic/**
+**/__pycache__

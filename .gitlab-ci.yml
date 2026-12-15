@@ -1,0 +1,22 @@
+api-tests:
+  stage: test
+  image: python:3.13-slim
+  script:
+    - cd listing-service
+    - python -m pip install -r requirements-test.txt
+    - python -m unittest -v
+
+identity-tests:
+  stage: test
+  image: python:3.13-slim
+  script:
+    - python -m pip install -r shared/requirements.txt
+    - python -m unittest discover -s tests -p "test_*.py" -v
+
+mobile-tests:
+  stage: test
+  tags: [flutter]
+  script:
+    - cd mobile-service
+    - flutter pub get
+    - flutter test --no-pub

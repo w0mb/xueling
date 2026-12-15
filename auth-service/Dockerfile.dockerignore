@@ -1,0 +1,7 @@
+**
+!shared/**
+!auth-service/src/**
+!auth-service/requirements.txt
+!auth-service/alembic.ini
+!auth-service/alembic/**
+**/__pycache__

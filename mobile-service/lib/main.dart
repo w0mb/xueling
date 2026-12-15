@@ -1,3 +1,7 @@
+import 'entry.dart';
+import 'lodging.dart';
+import 'lodging_api.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'translations.dart';
@@ -6,95 +10,116 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadTranslations();
   final prefs = await SharedPreferences.getInstance();
   runApp(GuideApp(prefs));
 }
 
 class GuideApp extends StatefulWidget {
   final SharedPreferences prefs;
-  const GuideApp(this.prefs, {super.key});
+  final String? country;
+  const GuideApp(this.prefs, {this.country, super.key});
   @override
   State<GuideApp> createState() => _GuideAppState();
 }
 
-class _GuideAppState extends State<GuideApp> {
-  late String language = widget.prefs.getString('language') ?? 'ru';
-  void changeLanguage(String value) {
-    setState(() => language = value);
-    widget.prefs.setString('language', value);
+class _GuideAppState extends State<GuideApp> with WidgetsBindingObserver {
+  late String? preference = widget.prefs.getString('language');
+  late String? country = widget.country;
+  late final api = LodgingApi(widget.prefs, () => language);
+
+  String get language => resolveLanguage(
+    preference,
+    WidgetsBinding.instance.platformDispatcher.locale,
+    country: country,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (!supportedLanguages.contains(preference)) refreshCountry();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: translate('雪岭手记', language),
-    locale: language == 'ru' ? const Locale('ru') : const Locale('zh', 'CN'),
-    supportedLocales: const [Locale('ru'), Locale('zh', 'CN')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff205c56)),
-      scaffoldBackgroundColor: const Color(0xfff6f4ed),
-    ),
-    home: Guide(widget.prefs, changeLanguage),
-  );
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (preference == null) setState(() {});
+  }
+
+  Future<void> refreshCountry() async {
+    if (country != null) return;
+    final result = await detectCountry();
+    if (mounted && result != null) setState(() => country = result);
+  }
+
+  void changeLanguage(String value) {
+    setState(() => preference = value == 'automatic' ? null : value);
+    if (preference == null) {
+      widget.prefs.remove('language');
+      refreshCountry();
+    } else {
+      widget.prefs.setString('language', value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: translate('appTitle', language),
+      locale: language == 'ru' ? const Locale('ru') : const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('ru'), Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff205c56)),
+        scaffoldBackgroundColor: const Color(0xfff6f4ed),
+      ),
+      home: EntryPage(
+        api,
+        changeLanguage,
+        (api) => Guide(widget.prefs, changeLanguage, api),
+      ),
+    );
+  }
 }
 
 const offers = [
   (
-    '住宿',
-    '山间木屋',
-    '适合结伴旅行。预订前可询问卧室数量、供暖和前往雪场的方式。',
-    'Сколько спален в доме?',
-    Icons.cabin,
-  ),
-  (
-    '住宿',
-    '双人客房',
-    '适合双人短住。请向酒店确认早餐、入住时间和雪具寄存。',
-    'Можно оставить лыжи в отеле?',
-    Icons.hotel,
-  ),
-  (
-    '交通',
-    '机场接送',
-    '向司机提供航班号、目的地和雪具数量，提前确认总价。',
-    'В машине есть место для лыж?',
+    'transport',
+    'transfer',
+    'transferInfo',
+    'transferQuestion',
     Icons.airport_shuttle,
   ),
   (
-    '滑雪',
-    '滑雪课程',
-    '选择双板或单板，联系教练确认授课语言与集合地点。',
-    'На каком языке проходит занятие?',
+    'skiing',
+    'lessons',
+    'lessonsInfo',
+    'lessonsQuestion',
     Icons.downhill_skiing,
   ),
+  ('skiing', 'rental', 'rentalInfo', 'rentalQuestion', Icons.snowboarding),
   (
-    '滑雪',
-    '雪具租赁',
-    '准备好身高、体重和鞋码，取装备时确认归还时间。',
-    'Во сколько нужно вернуть снаряжение?',
-    Icons.snowboarding,
-  ),
-  (
-    '体验',
-    '雪地摩托',
-    '向运营方确认路线、时长、防寒装备和乘坐要求。',
-    'Что входит в стоимость поездки?',
+    'experiences',
+    'snowmobile',
+    'snowmobileInfo',
+    'snowmobileQuestion',
     Icons.terrain,
   ),
-  (
-    '体验',
-    '雪地履带车',
-    '出发前询问当天路线、集合地点及天气变化时的安排。',
-    'Где место встречи?',
-    Icons.landscape,
-  ),
+  ('experiences', 'snowcat', 'snowcatInfo', 'snowcatQuestion', Icons.landscape),
 ];
 
 class Guide extends StatefulWidget {
   final SharedPreferences prefs;
   final ValueChanged<String> changeLanguage;
-  const Guide(this.prefs, this.changeLanguage, {super.key});
+  final LodgingApi api;
+  const Guide(this.prefs, this.changeLanguage, this.api, {super.key});
   @override
   State<Guide> createState() => _GuideState();
 }
@@ -113,7 +138,7 @@ class _GuideState extends State<Guide> {
   }
 
   int page = 0;
-  String filter = '全部';
+  String filter = 'accommodation';
   late List<String> plan = widget.prefs.getStringList('plan') ?? [];
   Future<void> save(List<String> next) async {
     final ok = await widget.prefs.setStringList('plan', next);
@@ -122,7 +147,7 @@ class _GuideState extends State<Guide> {
       setState(() => plan = next);
     } else {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(tr('保存失败，请重试'))));
+          .showSnackBar(SnackBar(content: Text(tr('saveFailed'))));
     }
   }
 
@@ -141,16 +166,16 @@ class _GuideState extends State<Guide> {
             const SizedBox(height: 16),
             Text(tr(o.$3)),
             const Divider(height: 32),
-            Text(tr('可以这样问')),
+            Text(tr('ask')),
             SelectableText(
-              o.$4,
+              tr(o.$4),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: () => Navigator.pop(ctx, true),
               icon: const Icon(Icons.calendar_month),
-              label: Text(tr('选择日期，加入行程')),
+              label: Text(tr('pickDate')),
             ),
           ],
         ),
@@ -173,20 +198,9 @@ class _GuideState extends State<Guide> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(tr('雪岭手记')),
+      title: Text(tr('appTitle')),
       centerTitle: false,
-      actions: [
-        PopupMenuButton<String>(
-          tooltip: tr('语言'),
-          initialValue: Localizations.localeOf(context).languageCode,
-          icon: const Icon(Icons.language),
-          onSelected: widget.changeLanguage,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'ru', child: Text('Русский')),
-            PopupMenuItem(value: 'zh', child: Text('简体中文')),
-          ],
-        ),
-      ],
+      actions: [LanguageMenu(widget.changeLanguage)],
     ),
     bottomNavigationBar: NavigationBar(
       selectedIndex: page,
@@ -194,9 +208,13 @@ class _GuideState extends State<Guide> {
       destinations: [
         NavigationDestination(
           icon: Icon(Icons.explore_outlined),
-          label: tr('探索'),
+          label: tr('explore'),
         ),
-        NavigationDestination(icon: Icon(Icons.event_note), label: tr('我的行程')),
+        NavigationDestination(icon: Icon(Icons.event_note), label: tr('plan')),
+        NavigationDestination(
+          icon: const Icon(Icons.inbox_outlined),
+          label: context.words('requests'),
+        ),
       ],
     ),
     body: Center(
@@ -204,7 +222,15 @@ class _GuideState extends State<Guide> {
         constraints: const BoxConstraints(maxWidth: 700),
         child: ListView(
           padding: const EdgeInsets.all(18),
-          children: page == 0
+          children: page == 2
+              ? [
+                  LodgingFeed(
+                    widget.api,
+                    requests: true,
+                    key: const ValueKey('requests'),
+                  ),
+                ]
+              : page == 0
               ? [
                   Container(
                     padding: const EdgeInsets.all(24),
@@ -222,7 +248,7 @@ class _GuideState extends State<Guide> {
                         ),
                         SizedBox(height: 16),
                         Text(
-                          tr('谢列格什'),
+                          tr('resort'),
                           style: TextStyle(
                             fontSize: 36,
                             color: Colors.white,
@@ -230,7 +256,7 @@ class _GuideState extends State<Guide> {
                           ),
                         ),
                         Text(
-                          tr('西伯利亚滑雪旅行指南'),
+                          tr('guide'),
                           style: TextStyle(color: Colors.white70, fontSize: 16),
                         ),
                       ],
@@ -240,7 +266,13 @@ class _GuideState extends State<Guide> {
                   Wrap(
                     spacing: 6,
                     children: [
-                      for (final f in ['全部', '住宿', '交通', '滑雪', '体验'])
+                      for (final f in [
+                        'all',
+                        'accommodation',
+                        'transport',
+                        'skiing',
+                        'experiences',
+                      ])
                         ChoiceChip(
                           label: Text(tr(f)),
                           selected: filter == f,
@@ -249,8 +281,10 @@ class _GuideState extends State<Guide> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  if (filter == 'all' || filter == 'accommodation')
+                    LodgingFeed(widget.api),
                   for (final (i, o) in offers.indexed)
-                    if (filter == '全部' || filter == o.$1)
+                    if (filter == 'all' || filter == o.$1)
                       Card(
                         child: ListTile(
                           leading: Icon(o.$5),
@@ -263,22 +297,25 @@ class _GuideState extends State<Guide> {
                 ]
               : [
                   Text(
-                    tr('我的行程'),
+                    tr('plan'),
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                  Text(tr('个人计划保存在此设备上。加入行程不会提交预订。')),
+                  Text(tr('planHint')),
                   const SizedBox(height: 20),
                   if (plan.isEmpty)
                     TextButton(
-                      onPressed: () => setState(() => page = 0),
-                      child: Text(tr('去探索，添加第一项活动')),
+                      onPressed: () => setState(() {
+                        page = 0;
+                        filter = 'all';
+                      }),
+                      child: Text(tr('addFirst')),
                     ),
                   for (final p in plan)
                     Card(
                       child: ListTile(
                         title: Text(planLabel(p)),
                         trailing: IconButton(
-                          tooltip: tr('移除'),
+                          tooltip: tr('remove'),
                           icon: const Icon(Icons.close),
                           onPressed: () =>
                               save(plan.where((e) => e != p).toList()),

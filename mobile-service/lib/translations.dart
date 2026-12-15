@@ -1,36 +1,43 @@
-const russian = {
-  '雪岭手记': 'Снежный дневник',
-  '保存失败，请重试': 'Не удалось сохранить. Попробуйте ещё раз.',
-  '可以这样问': 'Что спросить',
-  '选择日期，加入行程': 'Выбрать дату',
-  '探索': 'Каталог',
-  '我的行程': 'Мой план',
-  '谢列格什': 'Шерегеш',
-  '西伯利亚滑雪旅行指南': 'Путеводитель по горнолыжному курорту',
-  '全部': 'Все',
-  '住宿': 'Жильё',
-  '交通': 'Транспорт',
-  '滑雪': 'Катание',
-  '体验': 'Впечатления',
-  '个人计划保存在此设备上。加入行程不会提交预订。': 'План хранится на этом устройстве. Для бронирования свяжитесь с поставщиком.',
-  '去探索，添加第一项活动': 'Выбрать занятие в каталоге',
-  '移除': 'Удалить',
-  '山间木屋': 'Дом в горах',
-  '双人客房': 'Двухместный номер',
-  '机场接送': 'Трансфер из аэропорта',
-  '滑雪课程': 'Занятия с инструктором',
-  '雪具租赁': 'Прокат снаряжения',
-  '雪地摩托': 'Поездка на снегоходе',
-  '雪地履带车': 'Поездка на ратраке',
-  '适合结伴旅行。预订前可询问卧室数量、供暖和前往雪场的方式。': 'Для поездки компанией. Уточните, сколько в доме спален, как он отапливается и как добраться до склонов.',
-  '适合双人短住。请向酒店确认早餐、入住时间和雪具寄存。': 'Для короткой поездки вдвоём. Уточните время заезда, входит ли завтрак и где хранить лыжи.',
-  '向司机提供航班号、目的地和雪具数量，提前确认总价。': 'Сообщите водителю номер рейса, адрес и сколько у вас снаряжения. Согласуйте стоимость заранее.',
-  '选择双板或单板，联系教练确认授课语言与集合地点。': 'Выберите лыжи или сноуборд. Уточните у инструктора язык занятия и место встречи.',
-  '准备好身高、体重和鞋码，取装备时确认归还时间。': 'Сообщите свой рост, вес и размер обуви. При получении уточните время возврата.',
-  '向运营方确认路线、时长、防寒装备和乘坐要求。': 'Уточните маршрут, длительность поездки, требования к участникам и выдают ли тёплую экипировку.',
-  '出发前询问当天路线、集合地点及天气变化时的安排。': 'Перед выездом уточните маршрут, место встречи и что будет, если изменится погода.',
-  '语言': 'Язык',
-};
+import 'dart:convert';
 
-String translate(String text, String language) =>
-    language == 'ru' ? russian[text] ?? text : text;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+const supportedLanguages = ['ru', 'zh'];
+final _messages = <String, Map<String, String>>{};
+final _legacyTitles = <String, String>{};
+
+Future<void> loadTranslations() async {
+  for (final language in supportedLanguages) {
+    final json = await rootBundle.loadString('assets/i18n/$language.json');
+    _messages[language] = Map<String, String>.from(jsonDecode(json) as Map);
+  }
+  // Old plans stored Chinese titles instead of stable offer IDs.
+  final legacy = await rootBundle.loadString('assets/i18n/legacy_plans.json');
+  _legacyTitles.addAll(Map<String, String>.from(jsonDecode(legacy) as Map));
+}
+
+String resolveLanguage(String? saved, Locale device, {String? country}) {
+  if (supportedLanguages.contains(saved)) return saved!;
+  for (final region in [country, device.countryCode]) {
+    switch (region?.toUpperCase()) {
+      case 'CN':
+        return 'zh';
+      case 'RU':
+        return 'ru';
+    }
+  }
+  return supportedLanguages.contains(device.languageCode)
+      ? device.languageCode
+      : 'ru';
+}
+
+String translate(String key, String language) {
+  final id = _legacyTitles[key] ?? key;
+  return _messages[language]?[id] ?? _messages['ru']?[id] ?? key;
+}
+
+extension LocalWords on BuildContext {
+  String words(String key) =>
+      translate(key, Localizations.localeOf(this).languageCode);
+}
