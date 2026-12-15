@@ -32,13 +32,13 @@ jobs:
           & .\ci\build.ps1
           Copy-Item "$env:XUELING_ROOT\ci\src\mobile-service\build\app\outputs\flutter-apk\app-debug.apk" "$env:GITHUB_WORKSPACE\xueling.apk"
       - name: Save APK
-        uses: https://github.com/actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        # The self-hosted server exposes the v3 artifact API.
+        uses: https://github.com/actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf
         with:
           name: xueling-${{ github.run_number }}
           path: xueling.apk
           if-no-files-found: error
           retention-days: 7
-          compression-level: 0
       - name: Deploy latest master
         if: github.ref == 'refs/heads/master'
         env:
