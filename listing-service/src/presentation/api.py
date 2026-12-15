@@ -5,7 +5,8 @@ from fastapi import APIRouter
 from src.application.services.bookings import BookingService
 from src.application.services.listings import ListingService
 from src.domain.entities import ListingData, StayData
-from .dependencies import DBDep, UserDep
+from shared.session import UserIdDep as UserDep
+from .dependencies import DBDep
 from .schemas import BookingView, Decision, ListingInput, ListingView, Stay
 
 router = APIRouter()

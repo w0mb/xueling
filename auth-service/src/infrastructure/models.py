@@ -25,6 +25,13 @@ class ExternalIdentity(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
 
 
+class Credential(Base):
+    __tablename__ = "credentials"
+    email: Mapped[str] = mapped_column(primary_key=True)
+    subject: Mapped[UUID] = mapped_column(unique=True, default=uuid4)
+    password_hash: Mapped[str]
+
+
 class Session(Base):
     __tablename__ = "sessions"
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)

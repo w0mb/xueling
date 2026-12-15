@@ -10,6 +10,7 @@ from shared.core import Cache, setup_errors, Unavailable, ServiceError
 from shared.oidc import Verifier
 from src.core.config import AuthSettings
 from src.modules.sessions.router import router
+from src.modules.sessions.native import NativeAuth
 
 
 @asynccontextmanager
@@ -21,6 +22,7 @@ async def lifespan(app):
     app.state.cache = Cache(settings, "auth")
     async with httpx.AsyncClient(timeout=3) as http:
         app.state.verifier = Verifier(settings, http)
+        app.state.native = NativeAuth(settings, http)
         try:
             yield
         finally:

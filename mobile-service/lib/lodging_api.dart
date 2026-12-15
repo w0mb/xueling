@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:shared_preferences/shared_preferences.dart';
+import 'session.dart';
 
 Future<String?> detectCountry() async {
   const endpoint = String.fromEnvironment('GEO_COUNTRY_URL');
@@ -40,80 +39,22 @@ Future<String?> detectCountry() async {
 
 typedef Json = Map<String, dynamic>;
 
-class ApiFailure implements Exception {
-  final String code;
-  const ApiFailure(this.code);
-}
-
 class LodgingApi {
-  static const base = String.fromEnvironment(
-    'LISTING_API_URL',
-    defaultValue: 'http://127.0.0.1:8731',
-  );
-
-  final SharedPreferences prefs;
+  final Session session;
   final String Function() currentLanguage;
-  LodgingApi(this.prefs, this.currentLanguage);
+  LodgingApi(this.session, this.currentLanguage);
 
-  late final Future<String> _key = _deviceKey();
-
-  Future<String> _deviceKey() async {
-    final existing = prefs.getString('lodgingDeviceKey');
-    if (existing != null) return existing;
-    final random = Random.secure();
-    final key = List.generate(
-      32,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
-    if (!await prefs.setString('lodgingDeviceKey', key)) {
-      throw const ApiFailure('storage');
-    }
-    return key;
-  }
-
-  Future<dynamic> _request(
-    String path, {
-    String method = 'GET',
-    Json? data,
-  }) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
-    try {
-      final uri = Uri.parse('$base$path');
-      if (uri.scheme != 'https' &&
-          !const ['127.0.0.1', 'localhost', '10.0.2.2'].contains(uri.host)) {
-        throw const ApiFailure('insecure');
-      }
-      final request = await client.openUrl(method, uri);
-      request.followRedirects = false;
-      final device = PlatformDispatcher.instance.locale;
-      request.headers.set('Accept-Language', currentLanguage());
-      if (device.countryCode != null) {
-        request.headers.set('X-Device-Region', device.countryCode!);
-      }
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer ${await _key}',
-      );
-      if (data != null) {
-        request.headers.contentType = ContentType.json;
-        request.add(utf8.encode(jsonEncode(data)));
-      }
-      final response = await request.close().timeout(
-        const Duration(seconds: 12),
-      );
-      final body = jsonDecode(
-        await response
-            .transform(utf8.decoder)
-            .join()
-            .timeout(const Duration(seconds: 10)),
-      );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiFailure(body['detail'] is String ? body['detail'] : 'invalid');
-      }
-      return body;
-    } finally {
-      client.close(force: true);
-    }
+  Future<dynamic> _request(String path, {String method = 'GET', Json? data}) {
+    final region = PlatformDispatcher.instance.locale.countryCode;
+    return session.request(
+      path,
+      method: method,
+      data: data,
+      headers: {
+        'Accept-Language': currentLanguage(),
+        'X-Device-Region': ?region,
+      },
+    );
   }
 
   Future<List<Json>> fetch(String path) async =>

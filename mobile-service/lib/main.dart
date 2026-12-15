@@ -1,4 +1,5 @@
 import 'entry.dart';
+import 'session.dart';
 import 'lodging.dart';
 import 'lodging_api.dart';
 
@@ -12,13 +13,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadTranslations();
   final prefs = await SharedPreferences.getInstance();
-  runApp(GuideApp(prefs));
+  final session = Session();
+  await session.restore();
+  runApp(GuideApp(prefs, session: session));
 }
 
 class GuideApp extends StatefulWidget {
   final SharedPreferences prefs;
   final String? country;
-  const GuideApp(this.prefs, {this.country, super.key});
+  final Session? session;
+  const GuideApp(this.prefs, {this.country, this.session, super.key});
   @override
   State<GuideApp> createState() => _GuideAppState();
 }
@@ -26,7 +30,17 @@ class GuideApp extends StatefulWidget {
 class _GuideAppState extends State<GuideApp> with WidgetsBindingObserver {
   late String? preference = widget.prefs.getString('language');
   late String? country = widget.country;
-  late final api = LodgingApi(widget.prefs, () => language);
+  late final session = widget.session ?? Session();
+  late final api = LodgingApi(session, () => language);
+  final navigator = GlobalKey<NavigatorState>();
+  late bool wasSignedIn;
+
+  void sessionChanged() {
+    if (wasSignedIn && !session.signedIn) {
+      navigator.currentState?.popUntil((route) => route.isFirst);
+    }
+    wasSignedIn = session.signedIn;
+  }
 
   String get language => resolveLanguage(
     preference,
@@ -37,12 +51,15 @@ class _GuideAppState extends State<GuideApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    wasSignedIn = session.signedIn;
+    session.addListener(sessionChanged);
     WidgetsBinding.instance.addObserver(this);
     if (!supportedLanguages.contains(preference)) refreshCountry();
   }
 
   @override
   void dispose() {
+    session.removeListener(sessionChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -71,6 +88,7 @@ class _GuideAppState extends State<GuideApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigator,
       title: translate('appTitle', language),
       locale: language == 'ru' ? const Locale('ru') : const Locale('zh', 'CN'),
       supportedLocales: const [Locale('ru'), Locale('zh', 'CN')],

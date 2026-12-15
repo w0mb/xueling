@@ -1,0 +1,9 @@
+**
+!shared/**
+!listing-service/src/**
+!listing-service/requirements.txt
+!listing-service/main.py
+!listing-service/models.py
+!listing-service/alembic.ini
+!listing-service/migrations/**
+**/__pycache__

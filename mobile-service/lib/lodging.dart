@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'lodging_api.dart';
+import 'auth_page.dart';
+import 'session.dart';
 import 'translations.dart';
 
 class LanguageMenu extends StatelessWidget {
@@ -29,6 +31,9 @@ String failure(BuildContext context, Object e) {
     'invalid' => tr('invalid'),
     'forbidden' => tr('forbidden'),
     'storage' => tr('storage'),
+    'invalid_session' => tr('sessionExpired'),
+    'account_blocked' => tr('blocked'),
+    'invalid_input' => tr('invalid'),
     _ => tr('offline'),
   };
 }
@@ -111,7 +116,33 @@ class _HostPageState extends State<HostPage> {
   }
 }
 
-class LodgingFeed extends StatefulWidget {
+class SessionButton extends StatelessWidget {
+  final Session session;
+  const SessionButton(this.session, {super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, child) => Column(
+      children: [
+        if (session.message != null)
+          Text(context.words(session.message!), textAlign: TextAlign.center),
+        if (session.busy)
+          const LinearProgressIndicator()
+        else
+          OutlinedButton.icon(
+            onPressed: session.signedIn
+                ? session.logout
+                : () => openAuth(context, session),
+            icon: Icon(session.signedIn ? Icons.logout : Icons.login),
+            label: Text(context.words(session.signedIn ? 'logout' : 'login')),
+          ),
+      ],
+    ),
+  );
+}
+
+class LodgingFeed extends StatelessWidget {
   final LodgingApi api;
   final bool host, requests;
   const LodgingFeed(
@@ -120,11 +151,29 @@ class LodgingFeed extends StatefulWidget {
     this.requests = false,
     super.key,
   });
+
   @override
-  State<LodgingFeed> createState() => _LodgingFeedState();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: api.session,
+    builder: (context, child) => api.session.signedIn
+        ? _AuthenticatedFeed(api, host: host, requests: requests)
+        : SessionButton(api.session),
+  );
 }
 
-class _LodgingFeedState extends State<LodgingFeed> {
+class _AuthenticatedFeed extends StatefulWidget {
+  final LodgingApi api;
+  final bool host, requests;
+  const _AuthenticatedFeed(
+    this.api, {
+    required this.host,
+    required this.requests,
+  });
+  @override
+  State<_AuthenticatedFeed> createState() => _LodgingFeedState();
+}
+
+class _LodgingFeedState extends State<_AuthenticatedFeed> {
   late Future<List<Json>> rows = load();
   bool busy = false;
   Future<List<Json>> load() => widget.api.fetch(

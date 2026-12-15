@@ -1,11 +1,21 @@
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 
-from src.infrastructure.models import ExternalIdentity, User
+from src.infrastructure.models import Credential, ExternalIdentity, User
 
 
 class UsersRepository:
     def __init__(self, session):
         self.session = session
+
+    async def credential(self, email):
+        return await self.session.get(Credential, email)
+
+    async def create_credential(self, email, digest):
+        query = (insert(Credential).values(email=email, password_hash=digest)
+                 .on_conflict_do_nothing(index_elements=[Credential.email])
+                 .returning(Credential.subject))
+        return await self.session.scalar(query)
 
     async def find(self, identity, lock=False):
         query = select(User).join(ExternalIdentity).where(

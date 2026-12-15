@@ -143,6 +143,12 @@ def check():
     uid = account["user_id"]
     other = call("POST", "/auth/session", second)["user_id"]
     assert other != uid
+    call("GET", "/listings", None, 401)
+    listing = call("POST", "/listings", first, 201, {
+        "title": "Test", "area": "Central", "description": "Studio", "price": 500, "capacity": 2,
+    })
+    assert listing in call("GET", "/listings?mine=true", first)
+    assert listing not in call("GET", "/listings?mine=true", second)
     print("PKCE, token type, session and identity checks passed", flush=True)
     for _ in range(45):
         response = httpx.get(API + "/profiles/" + uid, timeout=10, trust_env=False)
@@ -166,9 +172,11 @@ def check():
     call("DELETE", "/auth/session", second, 204)
     call("POST", "/auth/session", second, 401)
     call("GET", "/profiles/me", second, 401)
+    call("GET", "/listings", second, 401)
     subprocess.run(["docker", "compose", "exec", "-T", "auth-service",
                     "python", "-m", "src.block", uid], check=True)
     call("GET", "/auth/me", first, 403)
+    call("GET", "/listings", first, 403)
     call("POST", "/auth/session", first, 403)
     call("PATCH", "/profiles/me", first, 403, {"name": "Blocked"})
     print("Logout, revoked session and blocked account checks passed")

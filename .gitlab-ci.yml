@@ -2,6 +2,7 @@ api-tests:
   stage: test
   image: python:3.13-slim
   script:
+    - export PYTHONPATH="$CI_PROJECT_DIR"
     - cd listing-service
     - python -m pip install -r requirements-test.txt
     - python -m unittest -v

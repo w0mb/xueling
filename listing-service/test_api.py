@@ -1,20 +1,36 @@
+import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import time
 from unittest import TestCase
 from unittest.mock import patch
+from uuid import uuid4
 
+import httpx
+import jwt
 from alembic import command
 from alembic.config import Config
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
-from src.main import create_app
+
 from src.domain.rules import today
-import os
+from src.main import create_app
+
+
+ISSUER = "https://identity.invalid"
+PRIVATE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+PUBLIC = jwt.algorithms.RSAAlgorithm.to_jwk(PRIVATE.public_key(), as_dict=True)
+USERS = {name: str(uuid4()) for name in "abc"}
 
 
 def headers(key):
-    return {"Authorization": "Bearer " + key * 64}
+    claims = dict(iss=ISSUER, aud="xueling-api", sub=key, sid=str(uuid4()),
+                  typ="Bearer", iat=int(time()), exp=int(time()) + 600)
+    token = jwt.encode(claims, PRIVATE, algorithm="RS256", headers={"kid": "test"})
+    return {"Authorization": "Bearer " + token}
 
 
 HOST, GUEST, OTHER = map(headers, "abc")
@@ -25,8 +41,14 @@ class LodgingTests(TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.enterContext(patch.dict(os.environ, {"LISTINGS_DB": str(Path(tmp.name) / "test.db")}))
+        self.enterContext(patch.dict(os.environ, {
+            "AUTH_URL": "http://auth-service:8000", "OIDC_ISSUER": ISSUER,
+            "OIDC_JWKS_URL": ISSUER + "/jwks",
+        }))
         command.upgrade(Config(str(Path(__file__).with_name("alembic.ini"))), "head")
         self.client = self.enterContext(TestClient(create_app()))
+        self.status = 200
+        self.enterContext(patch.object(self.client.app.state.http, "get", self.auth_get))
         response = self.client.post("/listings", headers=HOST, json={
             "title": "Дом", "area": "Центр", "description": "С террасой",
             "price": 3500, "capacity": 2,
@@ -37,6 +59,27 @@ class LodgingTests(TestCase):
         start = today() + timedelta(days=3)
         self.stay = dict(arrival=start.isoformat(), departure=(start + timedelta(days=2)).isoformat(),
                          guests=2, contact="guest@example.org")
+
+    async def auth_get(self, url, headers=None):
+        request = httpx.Request("GET", url)
+        if url == ISSUER + "/jwks":
+            return httpx.Response(200, request=request, json={
+                "keys": [{**PUBLIC, "kid": "test", "alg": "RS256"}]})
+        self.assertEqual(url, "http://auth-service:8000/internal/session")
+        token = headers["Authorization"].split()[1]
+        claims = jwt.decode(token, PRIVATE.public_key(), algorithms=["RS256"], audience="xueling-api")
+        return httpx.Response(self.status, request=request, json={"user_id": USERS[claims["sub"]]})
+
+    def test_identity(self):
+        other_session = headers("a")
+        self.assertEqual(self.client.get("/listings?mine=true", headers=other_session).json(),
+                         [self.listing])
+        self.assertEqual(self.client.get("/listings", headers={
+            "Authorization": "Bearer " + "a" * 64}).status_code, 401)
+        for self.status in (401, 403, 503):
+            self.assertEqual(self.book().status_code, self.status)
+        self.status = 200
+        self.assertEqual(self.client.get("/bookings?role=host", headers=HOST).json(), [])
 
     def book(self, who=GUEST, **changes):
         return self.client.post(self.path, headers=who, json=self.stay | changes)
@@ -50,6 +93,15 @@ class LodgingTests(TestCase):
         self.assertEqual(self.client.get("/listings?mine=true", headers=GUEST).json(), [])
         self.assertEqual(self.client.get("/listings", headers=GUEST).json(), [self.listing])
         self.assertNotIn("owner", self.listing)
+
+    def test_unmapped_device_listing(self):
+        db = sqlite3.connect(os.environ["LISTINGS_DB"])
+        self.addCleanup(db.close)
+        db.execute("UPDATE listings SET owner = ?", ("a" * 64,))
+        db.commit()
+        self.assertEqual(self.client.get("/listings", headers=GUEST).json(), [])
+        self.assertEqual(self.book().status_code, 404)
+        self.assertEqual(db.execute("SELECT count(*) FROM listings").fetchone(), (1,))
 
     def test_validation(self):
         self.assertEqual(self.book(HOST).status_code, 403)

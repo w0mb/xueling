@@ -1,0 +1,11 @@
+services:
+  nginx:
+    depends_on:
+      keycloak:
+        condition: service_started
+    ports:
+      - "${OIDC_HOST:?Set the private IPv4 address}:${API_PORT:-8731}:80"
+      - "${OIDC_HOST:?Set the private IPv4 address}:${OIDC_PORT:-18732}:8081"
+    volumes:
+      - ./infra/keycloak-lan.conf:/etc/nginx/conf.d/keycloak-lan.conf:ro
+      - ./mobile-service/build/app/outputs/flutter-apk:/srv/mobile:ro

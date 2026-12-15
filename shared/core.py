@@ -10,10 +10,14 @@ from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException
 
 
-class Settings(BaseSettings):
+class OidcSettings(BaseSettings):
+    native_jwks_url: str | None = None
     oidc_issuer: str
     oidc_jwks_url: str
     oidc_audience: str = "xueling-api"
+
+
+class Settings(OidcSettings):
     redis_url: str = "redis://redis:6379"
     amqp_url: str
     cache_ttl: int = 180

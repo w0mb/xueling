@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'lodging_api.dart';
+import 'auth_page.dart';
 import 'lodging.dart';
 import 'translations.dart';
 
@@ -70,11 +71,14 @@ class _EntryPageState extends State<EntryPage> {
                     ),
                   ),
                   const SizedBox(height: 22),
+                  SessionButton(api.session),
+                  const SizedBox(height: 12),
                   _choice(
                     Icons.add_home_work_outlined,
                     tr('createListing'),
                     tr('manageListing'),
                     () => HostPage(api, widget.changeLanguage),
+                    requiresLogin: true,
                   ),
                   const SizedBox(height: 12),
                   _choice(
@@ -96,16 +100,24 @@ class _EntryPageState extends State<EntryPage> {
     IconData icon,
     String title,
     String subtitle,
-    Widget Function() open,
-  ) {
+    Widget Function() open, {
+    bool requiresLogin = false,
+  }) {
     const green = Color(0xff184942);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () =>
-            Navigator.push(context, MaterialPageRoute(builder: (_) => open())),
+        onTap: () async {
+          if (requiresLogin && !api.session.signedIn) {
+            await openAuth(context, api.session);
+            if (!mounted || !api.session.signedIn) return;
+          }
+          if (context.mounted) {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => open()));
+          }
+        },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
           child: Row(

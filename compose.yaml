@@ -1,5 +1,6 @@
 x-common: &common
-  OIDC_ISSUER: http://localhost:${OIDC_PORT:-18732}/realms/xueling
+  NATIVE_JWKS_URL: http://auth-service:8000/internal/jwks
+  OIDC_ISSUER: http://${OIDC_HOST:-localhost}:${OIDC_PORT:-18732}/realms/xueling
   OIDC_JWKS_URL: http://keycloak:8080/realms/xueling/protocol/openid-connect/certs
   AMQP_URL: amqp://xueling:localdev@rabbitmq:5672/
 x-auth: &auth
@@ -47,7 +48,7 @@ services:
     image: quay.io/keycloak/keycloak:26.4
     command: ["start-dev", "--import-realm"]
     environment:
-      KC_HOSTNAME: http://localhost:${OIDC_PORT:-18732}
+      KC_HOSTNAME: http://${OIDC_HOST:-localhost}:${OIDC_PORT:-18732}
     ports: ["127.0.0.1:${OIDC_PORT:-18732}:8080"]
     volumes:
       - ./infra/xueling-realm.json:/opt/keycloak/data/import/xueling-realm.json:ro
@@ -59,6 +60,12 @@ services:
       auth-db: {condition: service_healthy}
   auth-service:
     <<: *auth
+    environment:
+      <<: *common
+      DATABASE_URL: postgresql+asyncpg://xueling:localdev@auth-db/xueling
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    volumes:
+      - auth-keys:/var/lib/xueling
     build:
       context: .
       dockerfile: auth-service/Dockerfile
@@ -86,7 +93,12 @@ services:
     depends_on: [profile-db, rabbitmq]
     restart: unless-stopped
   app-service:
-    build: ./listing-service
+    build:
+      context: .
+      dockerfile: listing-service/Dockerfile
+    environment:
+      <<: *common
+      AUTH_URL: http://auth-service:8000
     volumes:
       - listings:/data
     healthcheck: *ready
@@ -102,6 +114,7 @@ services:
     volumes:
       - ./infra/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 volumes:
+  auth-keys:
   auth-data:
   profile-data:
   events:

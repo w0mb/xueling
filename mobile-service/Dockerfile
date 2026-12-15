@@ -9,6 +9,7 @@ COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
 COPY . .
 RUN flutter test
-ARG LISTING_API_URL=http://10.0.2.2:8731/api/v1
+ARG OIDC_ISSUER=http://localhost:18732/realms/xueling
+ARG LISTING_API_URL=http://127.0.0.1:8731/api/v1
 ARG GEO_COUNTRY_URL=
-RUN flutter build apk --debug --dart-define=LISTING_API_URL=${LISTING_API_URL} --dart-define=GEO_COUNTRY_URL=${GEO_COUNTRY_URL}
+RUN flutter build apk --debug --dart-define=OIDC_ISSUER=${OIDC_ISSUER} --dart-define=LISTING_API_URL=${LISTING_API_URL} --dart-define=GEO_COUNTRY_URL=${GEO_COUNTRY_URL}
