@@ -1,0 +1,48 @@
+name: Android and services
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xueling-win
+    timeout-minutes: 80
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Fetch exact revision in dedicated CI clone
+        env:
+          CI_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (!$env:CI_TOKEN -or $env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Missing CI credentials or revision' }
+          $src = "$env:XUELING_ROOT\ci\src"
+          if (!(Test-Path "$src\.git")) { git init $src }
+          Set-Location $src
+          $env:GITEA_HEADER = 'Authorization: Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:CI_TOKEN"))
+          git -c credential.helper= -c http.proxy= --config-env=http.extraHeader=GITEA_HEADER fetch --no-tags http://127.0.0.1:3000/danil/xueling.git $env:GITHUB_SHA
+          git checkout --detach -f $env:GITHUB_SHA
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong commit' }
+      - name: Test backend and Flutter, build debug APK
+        run: |
+          Set-Location "$env:XUELING_ROOT\ci\src"
+          & .\ci\build.ps1
+          Copy-Item mobile-service/build/app/outputs/flutter-apk/app-debug.apk "$env:GITHUB_WORKSPACE\xueling.apk"
+      - name: Save APK
+        uses: https://github.com/actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: xueling-${{ github.run_number }}
+          path: xueling.apk
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Deploy latest master
+        if: github.ref == 'refs/heads/master'
+        env:
+          CI_TOKEN: ${{ github.token }}
+        run: |
+          Set-Location "$env:XUELING_ROOT\ci\src"
+          & .\ci\deploy.ps1
