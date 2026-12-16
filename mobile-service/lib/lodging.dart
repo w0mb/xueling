@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'lodging_api.dart';
 import 'auth_page.dart';
+import 'chat.dart';
 import 'session.dart';
 import 'translations.dart';
 
@@ -320,6 +321,18 @@ class _LodgingFeedState extends State<_AuthenticatedFeed> {
             Text('${date(start)} — ${date(end)}'),
             Text("${tr('guests')}: ${item['guests']} · $total ₽"),
             SelectableText("${tr('contact')}: ${item['contact']}"),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: Text(tr(widget.host ? 'chatGuest' : 'chatHost')),
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BookingChat(
+                    widget.api.session, item['id'], place['title'],
+                  ),
+                ),
+              ),
+            ),
             if (status == 'pending') ...[
               const SizedBox(height: 10),
               if (widget.host)

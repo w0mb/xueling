@@ -127,3 +127,39 @@ class LodgingTests(TestCase):
         self.assertEqual(self.book().status_code, 409)
         departure = (today() + timedelta(days=7)).isoformat()
         self.assertEqual(self.book(arrival=self.stay["departure"], departure=departure).status_code, 201)
+
+    def test_booking_chat(self):
+        from starlette.websockets import WebSocketDisconnect
+
+        path = f"/bookings/{self.book().json()['id']}/chat"
+        for auth in ({}, OTHER):
+            with self.assertRaises(WebSocketDisconnect):
+                with self.client.websocket_connect(path, headers=auth):
+                    self.fail("unauthorized connection")
+        with self.client.websocket_connect(path, headers=HOST) as host, \
+                self.client.websocket_connect(path, headers=GUEST) as guest:
+            for peer in (host, guest):
+                self.assertEqual(peer.receive_json()["messages"], [])
+            guest.send_text("  Привет!  ")
+            self.assertTrue(guest.receive_json()["saved"])
+            sent, = guest.receive_json()["messages"]
+            self.assertTrue(sent["mine"])
+            self.assertEqual(sent["text"], "Привет!")
+            self.assertEqual(host.receive_json()["messages"], [sent | {"mine": False}])
+            host.send_text("你好")
+            reply, = guest.receive_json()["messages"]
+            self.assertEqual(reply["text"], "你好")
+            self.assertFalse(reply["mine"])
+        with self.client.websocket_connect(path, headers=GUEST) as guest:
+            self.assertEqual(guest.receive_json()["messages"], [sent, reply])
+            self.status = 401
+            guest.send_text("revoked")
+            self.assertEqual(guest.receive()["type"], "websocket.close")
+
+    def test_chat_invalid_messages(self):
+        path = f"/bookings/{self.book().json()['id']}/chat"
+        for text in ("   ", "a" * 2001):
+            with self.client.websocket_connect(path, headers=GUEST) as guest:
+                self.assertEqual(guest.receive_json()["messages"], [])
+                guest.send_text(text)
+                self.assertEqual(guest.receive()["code"], 1008)

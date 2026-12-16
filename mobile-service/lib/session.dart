@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -278,6 +279,18 @@ class Session extends ChangeNotifier {
       return _access!;
     }
     return _refreshing ??= _renew().whenComplete(() => _refreshing = null);
+  }
+
+  Future<WebSocket> openChat(int bookingId) async {
+    _checkEndpoints();
+    final uri = Uri.parse('$base/bookings/$bookingId/chat');
+    final access = await _token();
+    final socket = await WebSocket.connect(
+      uri.replace(scheme: uri.scheme == 'https' ? 'wss' : 'ws').toString(),
+      headers: {'Authorization': 'Bearer $access'},
+    );
+    socket.pingInterval = const Duration(seconds: 20);
+    return socket;
   }
 
   Future<dynamic> request(

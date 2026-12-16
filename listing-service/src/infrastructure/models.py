@@ -43,3 +43,14 @@ class Booking(Base):
     guests: Mapped[int]
     contact: Mapped[str]
     status: Mapped[str] = mapped_column(default="pending")
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_booking_id", "booking_id", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id"))
+    sender: Mapped[str]
+    body: Mapped[str]
+    sent_at: Mapped[str]

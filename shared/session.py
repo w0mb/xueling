@@ -9,11 +9,14 @@ from shared.oidc import Principal
 
 
 async def current_user(request: Request, identity: Principal):
-    state = request.app.state
+    return await session_user(request.app.state, request.headers["authorization"])
+
+
+async def session_user(state, authorization: str):
     try:
         response = await state.http.get(
             state.settings.auth_url + "/internal/session",
-            headers={"Authorization": request.headers["authorization"]},
+            headers={"Authorization": authorization},
         )
         if response.status_code == 403:
             raise ServiceError(403, "account_blocked")
